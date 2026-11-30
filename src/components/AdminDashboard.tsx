@@ -25,8 +25,9 @@ import {
   Calendar, CheckCircle, Download, Trash2, 
   Plus, Edit2, Check, X, Mail, Settings, 
   BarChart3, FileSpreadsheet, Eye, Sliders, AlertTriangle,
-  Printer, HelpCircle, Sparkles
+  Printer, HelpCircle, Sparkles, BookOpen
 } from 'lucide-react';
+import InstitutionalReport from './InstitutionalReport';
 
 export function getScoreInterpretation(mean: number, isTH: boolean) {
   if (mean >= 4.51) return { label: isTH ? 'มากที่สุด' : 'Highest', color: 'bg-emerald-100 text-emerald-800 border-emerald-300' };
@@ -48,7 +49,7 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
   const [settings, setSettings] = useState<AppSettings | null>(null);
 
   // Tabs navigation
-  const [activeTab, setActiveTab] = useState<'overview' | 'report' | 'export' | 'questions' | 'settings'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'institutional' | 'report' | 'export' | 'questions' | 'settings'>('overview');
 
   // Question Form State (CRUD)
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
@@ -534,7 +535,7 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
       )}
 
       {/* Admin Title Area */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b pb-6">
+      <div className="print:hidden flex flex-col md:flex-row md:items-center justify-between gap-4 border-b pb-6">
         <div>
           <div className="flex items-center gap-2 text-amber-500 font-bold text-xs uppercase tracking-wider mb-1">
             <ShieldAlert size={14} />
@@ -570,6 +571,16 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
             >
               <BarChart3 size={13} className="inline mr-1" />
               <span>{currentLanguage === 'TH' ? 'แดชบอร์ดภาพรวม' : 'Overview'}</span>
+            </button>
+            <button
+              id="tab-institutional"
+              onClick={() => setActiveTab('institutional')}
+              className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                activeTab === 'institutional' ? 'bg-[#003399] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              <BookOpen size={13} className="inline mr-1" />
+              <span>{currentLanguage === 'TH' ? 'รายงานวิจัยสถาบัน' : 'Institutional Report'}</span>
             </button>
             <button
               id="tab-report"
@@ -614,6 +625,17 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
           </div>
         </div>
       </div>
+
+      {/* TAB: INSTITUTIONAL RESEARCH REPORT */}
+      {activeTab === 'institutional' && (
+        <InstitutionalReport
+          responses={responses}
+          questions={questions}
+          academicYear={settings?.academicYear || '2568'}
+          currentLanguage={currentLanguage}
+          onNotify={triggerToast}
+        />
+      )}
 
       {/* TAB 1: OVERVIEW DASHBOARD */}
       {activeTab === 'overview' && (
