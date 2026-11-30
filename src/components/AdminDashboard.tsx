@@ -274,6 +274,37 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
     return counts;
   }, [questionAnalysis]);
 
+  // Question 6 Overall Satisfaction Analytics (Satisfied vs Dissatisfied + Levels 5-1)
+  const overallQ6Stats = useMemo(() => {
+    const satisfiedLevels: Record<number, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    const dissatisfiedLevels: Record<number, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    let satisfiedCount = 0;
+    let dissatisfiedCount = 0;
+
+    responses.forEach(r => {
+      const choice = r.overallSatisfactionChoice;
+      const lvl = r.overallSatisfactionLevel;
+      if (choice === 'satisfied') {
+        satisfiedCount++;
+        if (lvl && lvl >= 1 && lvl <= 5) satisfiedLevels[lvl]++;
+      } else if (choice === 'dissatisfied') {
+        dissatisfiedCount++;
+        if (lvl && lvl >= 1 && lvl <= 5) dissatisfiedLevels[lvl]++;
+      }
+    });
+
+    const totalAnswered = satisfiedCount + dissatisfiedCount;
+    return {
+      totalAnswered,
+      satisfiedCount,
+      satisfiedPct: totalAnswered > 0 ? Number(((satisfiedCount / totalAnswered) * 100).toFixed(1)) : 0,
+      dissatisfiedCount,
+      dissatisfiedPct: totalAnswered > 0 ? Number(((dissatisfiedCount / totalAnswered) * 100).toFixed(1)) : 0,
+      satisfiedLevels,
+      dissatisfiedLevels
+    };
+  }, [responses]);
+
   // Chart colors palette
   const COLORS = ['#003399', '#1E4D8C', '#DD6B20', '#E28743', '#059669', '#7C3AED', '#DB2777'];
 
@@ -431,6 +462,8 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
       'Type',
       'New Teacher?',
       ...questions.map(q => `Q${q.section}.${q.order}`),
+      'Q6 Choice',
+      'Q6 Rating Level (5-1)',
       'Strengths',
       'Improvements',
       'Problems / Negative Feedback',
@@ -439,6 +472,11 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
 
     const rows = filtered.map(r => {
       const rowAnswers = questions.map(q => r.ratings?.[q.id] || '');
+      const q6ChoiceLabel = r.overallSatisfactionChoice === 'satisfied'
+        ? 'มีความพึงพอใจ / Satisfied'
+        : r.overallSatisfactionChoice === 'dissatisfied'
+          ? 'ไม่มีความพึงพอใจ / Dissatisfied'
+          : '';
       return [
         r.userEmail,
         r.educationLevel,
@@ -448,6 +486,8 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
         r.respondentType,
         r.isNewTeacher ? 'YES' : 'NO',
         ...rowAnswers,
+        `"${q6ChoiceLabel}"`,
+        r.overallSatisfactionLevel ?? '',
         `"${(r.strengths || '').replace(/"/g, '""')}"`,
         `"${(r.improvements || '').replace(/"/g, '""')}"`,
         `"${(r.comments || '').replace(/"/g, '""')}"`,
@@ -771,6 +811,87 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
                 </div>
               </div>
 
+            </div>
+          </div>
+
+          {/* QUESTION 6 SUMMARY CARD */}
+          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-sm space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-4">
+              <div>
+                <h3 className="text-sm sm:text-base font-black text-slate-800">
+                  {currentLanguage === 'TH'
+                    ? '6. ความพึงพอใจต่อการบริหารจัดการหลักสูตรและกระบวนการเรียนการสอนโดยรวม'
+                    : '6. Overall Satisfaction with Curriculum Management & Teaching-Learning Process'}
+                </h3>
+                <p className="text-xs text-slate-500 font-medium mt-0.5">
+                  {currentLanguage === 'TH'
+                    ? `จำนวนผู้ตอบข้อคำถามที่ 6 ทั้งหมด ${overallQ6Stats.totalAnswered} คน (เลือกตอบได้เพียงอย่างใดอย่างหนึ่ง)`
+                    : `Total respondents answering Question 6: ${overallQ6Stats.totalAnswered} (Mutually Exclusive)`}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 text-xs font-bold">
+                <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  {currentLanguage === 'TH' ? 'มีความพึงพอใจ' : 'Satisfied'}: {overallQ6Stats.satisfiedPct}%
+                </span>
+                <span className="px-3 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                  {currentLanguage === 'TH' ? 'ไม่มีความพึงพอใจ' : 'Dissatisfied'}: {overallQ6Stats.dissatisfiedPct}%
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {[
+                {
+                  title: currentLanguage === 'TH' ? '1. มีความพึงพอใจ' : '1. Satisfied',
+                  count: overallQ6Stats.satisfiedCount,
+                  pct: overallQ6Stats.satisfiedPct,
+                  levels: overallQ6Stats.satisfiedLevels,
+                  cardClass: 'bg-emerald-50/40 border-emerald-200',
+                  badgeClass: 'bg-emerald-600 text-white',
+                  barClass: 'bg-emerald-500'
+                },
+                {
+                  title: currentLanguage === 'TH' ? '2. ไม่มีความพึงพอใจ' : '2. Dissatisfied',
+                  count: overallQ6Stats.dissatisfiedCount,
+                  pct: overallQ6Stats.dissatisfiedPct,
+                  levels: overallQ6Stats.dissatisfiedLevels,
+                  cardClass: 'bg-rose-50/40 border-rose-200',
+                  badgeClass: 'bg-rose-600 text-white',
+                  barClass: 'bg-rose-500'
+                }
+              ].map((group) => (
+                <div key={group.title} className={`rounded-2xl p-5 border space-y-3 ${group.cardClass}`}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-black text-slate-800">{group.title}</span>
+                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums ${group.badgeClass}`}>
+                      {group.count} {currentLanguage === 'TH' ? 'คน' : 'resp.'} ({group.pct}%)
+                    </span>
+                  </div>
+                  <div className="space-y-1.5 text-xs">
+                    {[
+                      { score: 5, label: currentLanguage === 'TH' ? '5. มากที่สุด' : '5. Highest' },
+                      { score: 4, label: currentLanguage === 'TH' ? '4. มาก' : '4. High' },
+                      { score: 3, label: currentLanguage === 'TH' ? '3. ปานกลาง' : '3. Moderate' },
+                      { score: 2, label: currentLanguage === 'TH' ? '2. น้อย' : '2. Low' },
+                      { score: 1, label: currentLanguage === 'TH' ? '1. น้อยที่สุด' : '1. Lowest' }
+                    ].map((lvl) => {
+                      const c = group.levels[lvl.score] || 0;
+                      const p = group.count > 0 ? Number(((c / group.count) * 100).toFixed(1)) : 0;
+                      return (
+                        <div key={lvl.score} className="space-y-0.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="text-slate-700 font-semibold">{lvl.label}</span>
+                            <span className="font-bold text-slate-800 tabular-nums">{c} ({p}%)</span>
+                          </div>
+                          <div className="w-full bg-white rounded-full h-1.5 overflow-hidden border border-slate-200/60">
+                            <div className={`h-full ${group.barClass}`} style={{ width: `${p}%` }}></div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
 
@@ -1106,6 +1227,49 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
                 })}
               </tbody>
             </table>
+          </div>
+
+          {/* Question 6 Analytical Summary in Report Tab */}
+          <div className="border-t pt-6 space-y-4">
+            <h4 className="text-sm font-bold text-[#003399]">
+              {currentLanguage === 'TH'
+                ? 'ข้อคำถามที่ 6: ความพึงพอใจต่อการบริหารจัดการหลักสูตรและกระบวนการเรียนการสอนโดยรวม (เลือกตอบอย่างใดอย่างหนึ่ง)'
+                : 'Question 6: Overall Satisfaction with Curriculum Management & Teaching-Learning Process'}
+            </h4>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs text-slate-700 border-collapse border rounded-xl">
+                <thead>
+                  <tr className="bg-slate-50 border-b font-bold text-slate-600">
+                    <th className="p-3">ตัวเลือกหลัก</th>
+                    <th className="p-3 text-center">จำนวนผู้ตอบ</th>
+                    <th className="p-3 text-center">ร้อยละ</th>
+                    <th className="p-3 text-center">มากที่สุด (5)</th>
+                    <th className="p-3 text-center">มาก (4)</th>
+                    <th className="p-3 text-center">ปานกลาง (3)</th>
+                    <th className="p-3 text-center">น้อย (2)</th>
+                    <th className="p-3 text-center">น้อยที่สุด (1)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  <tr>
+                    <td className="p-3 font-bold text-emerald-700">1. มีความพึงพอใจ / Satisfied</td>
+                    <td className="p-3 text-center font-bold tabular-nums">{overallQ6Stats.satisfiedCount}</td>
+                    <td className="p-3 text-center font-bold tabular-nums">{overallQ6Stats.satisfiedPct}%</td>
+                    {[5, 4, 3, 2, 1].map(s => (
+                      <td key={s} className="p-3 text-center tabular-nums">{overallQ6Stats.satisfiedLevels[s] || 0}</td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="p-3 font-bold text-rose-700">2. ไม่มีความพึงพอใจ / Dissatisfied</td>
+                    <td className="p-3 text-center font-bold tabular-nums">{overallQ6Stats.dissatisfiedCount}</td>
+                    <td className="p-3 text-center font-bold tabular-nums">{overallQ6Stats.dissatisfiedPct}%</td>
+                    {[5, 4, 3, 2, 1].map(s => (
+                      <td key={s} className="p-3 text-center tabular-nums">{overallQ6Stats.dissatisfiedLevels[s] || 0}</td>
+                    ))}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}

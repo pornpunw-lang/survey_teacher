@@ -120,6 +120,10 @@ export default function SurveyForm({ currentLanguage, user, onOpenWelcomeModal }
   // Key: questionId, Value: rating (1-5)
   const [ratings, setRatings] = useState<Record<string, number>>({});
   
+  // Question 6 state: mutually exclusive overall satisfaction choice & level (5-1)
+  const [overallChoice, setOverallChoice] = useState<'satisfied' | 'dissatisfied' | null>(null);
+  const [overallLevel, setOverallLevel] = useState<number | null>(null);
+
   // Open ended state
   const [strengths, setStrengths] = useState('');
   const [improvements, setImprovements] = useState('');
@@ -169,6 +173,8 @@ export default function SurveyForm({ currentLanguage, user, onOpenWelcomeModal }
             setSelectedMajor(docData.majorId);
             setRespondentType(docData.respondentType);
             setRatings(docData.ratings || {});
+            setOverallChoice(docData.overallSatisfactionChoice || null);
+            setOverallLevel(docData.overallSatisfactionLevel ?? null);
             setStrengths(docData.strengths || '');
             setImprovements(docData.improvements || '');
             setComments(docData.comments || '');
@@ -229,11 +235,13 @@ export default function SurveyForm({ currentLanguage, user, onOpenWelcomeModal }
   // All active survey questions
   const activeQuestions = questions;
 
-  // Progress metrics calculation
-  const totalQuestionsCount = activeQuestions.length;
+  // Progress metrics calculation (includes Question 6)
+  const totalQuestionsCount = activeQuestions.length + 1;
   const answeredQuestionsCount = useMemo(() => {
-    return activeQuestions.filter(q => ratings[q.id] !== undefined).length;
-  }, [activeQuestions, ratings]);
+    const baseAnswered = activeQuestions.filter(q => ratings[q.id] !== undefined).length;
+    const q6Answered = overallChoice !== null && overallLevel !== null ? 1 : 0;
+    return baseAnswered + q6Answered;
+  }, [activeQuestions, ratings, overallChoice, overallLevel]);
 
   const progressPercent = useMemo(() => {
     if (totalQuestionsCount === 0) return 0;
@@ -319,6 +327,20 @@ export default function SurveyForm({ currentLanguage, user, onOpenWelcomeModal }
       }
       return false;
     }
+
+    if (sectionId === 5 && (!overallChoice || overallLevel === null)) {
+      setValidationError(
+        currentLanguage === 'TH'
+          ? 'กรุณาตอบข้อคำถามที่ 6 (เลือกมีความพึงพอใจ หรือ ไม่มีความพึงพอใจ พร้อมระดับคะแนน)'
+          : 'Please answer Question 6 (select Satisfied or Dissatisfied and choose a rating level)'
+      );
+      const element = document.getElementById('q-container-q6');
+      if (element) {
+        element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      return false;
+    }
+
     setValidationError(null);
     return true;
   };
@@ -372,6 +394,8 @@ export default function SurveyForm({ currentLanguage, user, onOpenWelcomeModal }
         respondentType,
         isNewTeacher: false,
         ratings: submissionRatings,
+        overallSatisfactionChoice: overallChoice || undefined,
+        overallSatisfactionLevel: overallLevel ?? undefined,
         strengths,
         improvements,
         comments
@@ -877,6 +901,156 @@ export default function SurveyForm({ currentLanguage, user, onOpenWelcomeModal }
                   );
                 })}
               </div>
+
+              {/* Question 6: Overall Satisfaction (immediately after 5.4) */}
+              {sec.id === 5 && (
+                <div
+                  id="q-container-q6"
+                  className="pt-6 border-t-2 border-blue-100 space-y-5"
+                >
+                  {/* Question 6 Heading */}
+                  <div className="bg-gradient-to-r from-blue-50/90 via-indigo-50/50 to-slate-50 border border-blue-200/80 rounded-2xl p-4 sm:p-5 flex items-start gap-3">
+                    <span className="h-8 w-8 sm:h-9 sm:w-9 bg-[#003399] text-white rounded-xl flex items-center justify-center font-black text-sm shrink-0 mt-0.5 shadow-xs">
+                      6
+                    </span>
+                    <div className="space-y-1">
+                      <h5 className="font-bold text-slate-900 text-[15px] sm:text-base md:text-lg leading-relaxed">
+                        {isTH
+                          ? '6. อาจารย์มีความพึงพอใจต่อการบริหารจัดการหลักสูตรและกระบวนการเรียนการสอนของมหาวิทยาลัยกรุงเทพอยู่ในระดับใด (ให้เลือกตอบอย่างใดอย่างหนึ่ง)'
+                          : '6. What is your overall level of satisfaction with Bangkok University\'s curriculum management and teaching-learning process? (Please select only one option)'}
+                        <span className="text-red-500 ml-1">*</span>
+                      </h5>
+                      <p className="text-xs sm:text-sm text-slate-600 font-medium">
+                        {isTH
+                          ? 'กรุณาเลือกเพียง 1 ตัวเลือกหลัก ("มีความพึงพอใจ" หรือ "ไม่มีความพึงพอใจ") พร้อมระบุระดับคะแนน 5 – 1'
+                          : 'Please choose ONE main option ("Satisfied" or "Dissatisfied") and select its corresponding rating level (5 – 1).'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Two Mutually Exclusive Main Choices */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
+                    {([
+                      {
+                        key: 'satisfied' as const,
+                        num: '1',
+                        titleTH: 'มีความพึงพอใจ',
+                        titleEN: 'Satisfied',
+                        borderActive: 'border-emerald-500 bg-emerald-50/40 ring-4 ring-emerald-200/60 shadow-md',
+                        borderInactive: 'border-slate-200 bg-white hover:border-emerald-300',
+                        badgeActive: 'bg-emerald-600 text-white',
+                        badgeInactive: 'bg-emerald-100 text-emerald-800',
+                        radioActive: 'border-emerald-600 bg-emerald-600',
+                        levelActive: 'bg-emerald-600 text-white border-emerald-700 shadow-sm font-bold',
+                        levelInactive: 'bg-white hover:bg-emerald-50 text-slate-800 border-slate-200 hover:border-emerald-300'
+                      },
+                      {
+                        key: 'dissatisfied' as const,
+                        num: '2',
+                        titleTH: 'ไม่มีความพึงพอใจ',
+                        titleEN: 'Dissatisfied',
+                        borderActive: 'border-rose-500 bg-rose-50/40 ring-4 ring-rose-200/60 shadow-md',
+                        borderInactive: 'border-slate-200 bg-white hover:border-rose-300',
+                        badgeActive: 'bg-rose-600 text-white',
+                        badgeInactive: 'bg-rose-100 text-rose-800',
+                        radioActive: 'border-rose-600 bg-rose-600',
+                        levelActive: 'bg-rose-600 text-white border-rose-700 shadow-sm font-bold',
+                        levelInactive: 'bg-white hover:bg-rose-50 text-slate-800 border-slate-200 hover:border-rose-300'
+                      }
+                    ]).map((opt) => {
+                      const isChoiceActive = overallChoice === opt.key;
+                      const isOtherActive = overallChoice !== null && overallChoice !== opt.key;
+
+                      return (
+                        <div
+                          key={opt.key}
+                          className={`rounded-2xl border-2 p-4 sm:p-5 transition-all duration-200 space-y-4 ${
+                            isChoiceActive
+                              ? opt.borderActive
+                              : isOtherActive
+                                ? 'border-slate-200/80 bg-slate-50/60 opacity-75 hover:opacity-100'
+                                : opt.borderInactive
+                          }`}
+                        >
+                          {/* Main Option Header (Clickable Radio-style Header) */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (overallChoice !== opt.key) {
+                                setOverallChoice(opt.key);
+                                setOverallLevel(null);
+                              }
+                            }}
+                            className="w-full flex items-center justify-between gap-3 text-left cursor-pointer touch-manipulation"
+                          >
+                            <div className="flex items-center gap-3">
+                              <span className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+                                isChoiceActive ? opt.radioActive : 'border-slate-300 bg-white'
+                              }`}>
+                                {isChoiceActive && <span className="w-2.5 h-2.5 rounded-full bg-white"></span>}
+                              </span>
+                              <div>
+                                <div className="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">
+                                  {opt.num}. {isTH ? opt.titleTH : opt.titleEN}
+                                </div>
+                                {isTH && (
+                                  <div className="text-xs text-slate-500 font-medium italic">
+                                    {opt.titleEN}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            {isChoiceActive && (
+                              <span className={`px-2.5 py-1 rounded-lg text-xs font-bold shrink-0 ${opt.badgeActive}`}>
+                                {isTH ? 'เลือกแล้ว' : 'Selected'}
+                              </span>
+                            )}
+                          </button>
+
+                          {/* 5 -> 1 Horizontal Rating Tiles matching Questions 1-5 */}
+                          <div className="space-y-2.5 pt-2.5 border-t border-slate-200/70">
+                            <p className="text-xs font-bold text-slate-600">
+                              {isTH ? 'เลือกระดับคะแนน (5 → 1):' : 'Select Rating Level (5 → 1):'}
+                            </p>
+                            <div className="flex items-center justify-between gap-1.5 sm:gap-2 py-1">
+                              {[5, 4, 3, 2, 1].map((score) => {
+                                const isLevelSelected = isChoiceActive && overallLevel === score;
+                                const config = RATING_CONFIG[score];
+                                return (
+                                  <button
+                                    key={score}
+                                    type="button"
+                                    onClick={() => {
+                                      setOverallChoice(opt.key);
+                                      setOverallLevel(score);
+                                    }}
+                                    className={`h-14 sm:h-15 md:h-16 flex-1 min-w-0 px-0.5 sm:px-1 rounded-xl sm:rounded-2xl font-bold flex flex-col items-center justify-center border transition-all duration-200 cursor-pointer select-none active:scale-95 touch-manipulation ${
+                                      isLevelSelected ? config.selectedClass : config.unselectedClass
+                                    }`}
+                                    title={`${isTH ? 'ระดับ' : 'Rating'} ${score}: ${isTH ? config.labelTH : config.labelEN}`}
+                                  >
+                                    <span className={`text-lg sm:text-xl md:text-2xl font-black leading-none tabular-nums ${
+                                      isLevelSelected ? (score === 3 ? 'text-slate-950 font-black' : 'text-white') : config.numberColor
+                                    }`}>
+                                      {score}
+                                    </span>
+                                    <span className={`text-[9.5px] sm:text-[10.5px] md:text-[11px] leading-tight font-bold mt-0.5 sm:mt-1 tracking-tight truncate max-w-full text-center ${
+                                      isLevelSelected ? (score === 3 ? 'text-slate-900 font-extrabold' : 'text-white/95') : config.textColor
+                                    }`}>
+                                      {isTH ? config.subTH : config.subEN}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Section 5 Open-Ended Feedback Boxes */}
               {sec.id === 5 && (

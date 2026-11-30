@@ -58,6 +58,10 @@ export interface SurveyResponse {
 
   // Answers: Key is questionId, value is rating (1-5)
   ratings: Record<string, number>;
+
+  // Question 6: Overall satisfaction (mutually exclusive choice + level 1-5)
+  overallSatisfactionChoice?: 'satisfied' | 'dissatisfied';
+  overallSatisfactionLevel?: number;
   
   // Open ended answers
   strengths: string;
