@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { SurveyResponse, Question, Language } from '../types';
-import { sections, initialFaculties } from '../data/seedData';
+import { sections, initialFaculties, initialPrograms } from '../data/seedData';
 import { calculateStats } from '../lib/dbUtils';
 import { getScoreInterpretation } from './AdminDashboard';
 import {
@@ -16,7 +16,9 @@ import {
   Users,
   Award,
   Building2,
-  Compass
+  Compass,
+  Eye,
+  Database
 } from 'lucide-react';
 
 interface InstitutionalReportProps {
@@ -60,14 +62,147 @@ export default function InstitutionalReport({
   const isTH = currentLanguage === 'TH';
   const [selectedFaculty, setSelectedFaculty] = useState<string>('all');
   const [selectedLevel, setSelectedLevel] = useState<string>('all');
+  const [previewMode, setPreviewMode] = useState<'auto' | 'live' | 'sample'>('auto');
 
-  // Build faculty dropdown options combining seed faculties and any extra faculty found in responses
+  const isShowingSample = previewMode === 'sample' || (previewMode === 'auto' && responses.length === 0);
+
+  // Build deterministic realistic sample responses for report preview (never written to Firestore)
+  const sampleResponses = useMemo<SurveyResponse[]>(() => {
+    const sampleRoles: Array<'Leader' | 'Regular' | 'Teacher'> = ['Leader', 'Regular', 'Teacher'];
+    const sampleStrengths = [
+      'หลักสูตรมีความทันสมัย สอดคล้องกับความต้องการของตลาดแรงงานดิจิทัล และเปิดโอกาสให้นักศึกษาได้ทำโครงงานจริงร่วมกับภาคอุตสาหกรรม',
+      'คณาจารย์มีความเชี่ยวชาญเฉพาะทางและให้ความร่วมมือในการพัฒนาการเรียนการสอนเชิงรุก (Active Learning) เป็นอย่างดี',
+      'ระบบอาจารย์ที่ปรึกษาและการดูแลช่วยเหลือนักศึกษามีความใกล้ชิด ทำให้ติดตามผลการเรียนได้รวดเร็ว',
+      'มีการบูรณาการเครื่องมือ AI และเทคโนโลยีดิจิทัลเข้าสู่รายวิชาได้อย่างเหมาะสมและเป็นรูปธรรม',
+      'กระบวนการทวนสอบผลลัพธ์การเรียนรู้ (OBE) และการประเมินผลมีความชัดเจนโปร่งใส'
+    ];
+    const sampleImprovements = [
+      'ควรเพิ่มความเสถียรของสัญญาณอินเทอร์เน็ตและอุปกรณ์โสตทัศนูปกรณ์ในห้องปฏิบัติการบางอาคาร',
+      'อยากให้ลดภาระงานเอกสารด้านประกันคุณภาพที่ไม่จำเป็น เพื่อให้อาจารย์มีเวลาเตรียมการสอนและทำวิจัยมากขึ้น',
+      'ควรจัดสรรงบประมาณสนับสนุนซอฟต์แวร์เฉพาะทางและการอบรมทักษะ AI ใหม่อย่างต่อเนื่องทุกภาคการศึกษา'
+    ];
+    const sampleComments = [
+      'ขอขอบคุณสำนักประกันคุณภาพและผู้บริหารคณะที่รับฟังความคิดเห็นและนำไปปรับปรุงอย่างต่อเนื่อง',
+      'ควรจัดเวทีแลกเปลี่ยนเรียนรู้ (KM) ด้านการสอนระหว่างคณะวิชาเป็นประจำทุกภาคการศึกษา'
+    ];
+
+    // Pick diverse faculties from initialFaculties that have programs
+    const facWithProgs = initialFaculties
+      .map(fac => ({
+        fac,
+        progs: initialPrograms.filter(p => p.facultyId === fac.id)
+      }))
+      .filter(x => x.progs.length > 0);
+
+    const records: SurveyResponse[] = [];
+    const targetFacs = facWithProgs.slice(0, 6);
+
+    targetFacs.forEach(({ fac, progs }, fIdx) => {
+      // Generate 5 sample records per faculty (30 total)
+      for (let i = 0; i < 5; i++) {
+        const prog = progs[i % progs.length];
+        const role = sampleRoles[(fIdx + i) % sampleRoles.length];
+        const ratings: Record<string, number> = {};
+
+        questions.forEach((q, qIdx) => {
+          // Realistic distribution across sections: Sec 1 & 2 higher (4-5), Sec 3 & 5 slightly lower (3-4)
+          let base = 4;
+          if (q.section === 1 || q.section === 2) {
+            base = (i + qIdx) % 3 === 0 ? 5 : 4;
+          } else if (q.section === 4) {
+            base = (i + qIdx) % 4 === 0 ? 5 : 4;
+          } else {
+            base = (i + qIdx) % 4 === 0 ? 3 : 4;
+          }
+          if (i === 4 && q.section === 5 && q.order === 1) base = 3;
+          ratings[q.id] = base;
+        });
+
+        const isDissatisfied = fIdx === 2 && i === 4; // 1 out of 30 (~3.3%) dissatisfied for realistic Q6 split
+        records.push({
+          id: `sample_${fac.id}_${i}`,
+          userId: `sample_user_${fIdx}_${i}`,
+          userEmail: 'sample.preview@bu.ac.th',
+          timestamp: Date.now() - i * 86400000,
+          academicYear: academicYear || '2568',
+          educationLevel: prog.educationLevel || 'Bachelor',
+          facultyId: fac.id,
+          facultyNameTH: fac.nameTH,
+          facultyNameEN: fac.nameEN,
+          programId: prog.id,
+          programNameTH: prog.nameTH,
+          programNameEN: prog.nameEN,
+          majorId: `${prog.id}_m1`,
+          majorNameTH: prog.nameTH,
+          majorNameEN: prog.nameEN,
+          respondentType: role,
+          isNewTeacher: false,
+          ratings,
+          overallSatisfactionChoice: isDissatisfied ? 'dissatisfied' : 'satisfied',
+          overallSatisfactionLevel: isDissatisfied ? 2 : (i % 2 === 0 ? 5 : 4),
+          strengths: i < 2 ? sampleStrengths[(fIdx + i) % sampleStrengths.length] : '',
+          improvements: i === 1 || i === 4 ? sampleImprovements[(fIdx + i) % sampleImprovements.length] : '',
+          comments: i === 0 ? sampleComments[fIdx % sampleComments.length] : ''
+        });
+      }
+    });
+
+    return records;
+  }, [questions, academicYear]);
+
+  // Ensure if user selects a specific faculty in Sample Preview that wasn't in the top 6, we synthesize preview records for it too
+  const activeDataset = useMemo(() => {
+    if (!isShowingSample) return responses;
+
+    if (selectedFaculty !== 'all' && !sampleResponses.some(r => r.facultyId === selectedFaculty)) {
+      const fac = initialFaculties.find(f => f.id === selectedFaculty);
+      const progs = initialPrograms.filter(p => p.facultyId === selectedFaculty);
+      if (fac && progs.length > 0) {
+        const roles: Array<'Leader' | 'Regular' | 'Teacher'> = ['Leader', 'Regular', 'Teacher'];
+        const extra: SurveyResponse[] = progs.slice(0, 5).map((prog, idx) => {
+          const ratings: Record<string, number> = {};
+          questions.forEach((q, qIdx) => {
+            ratings[q.id] = q.section === 1 || q.section === 2 ? ((idx + qIdx) % 2 === 0 ? 5 : 4) : ((idx + qIdx) % 3 === 0 ? 3 : 4);
+          });
+          return {
+            id: `sample_extra_${idx}`,
+            userId: `sample_extra_${idx}`,
+            userEmail: 'sample.preview@bu.ac.th',
+            timestamp: Date.now(),
+            academicYear: academicYear || '2568',
+            educationLevel: prog.educationLevel || 'Bachelor',
+            facultyId: fac.id,
+            facultyNameTH: fac.nameTH,
+            facultyNameEN: fac.nameEN,
+            programId: prog.id,
+            programNameTH: prog.nameTH,
+            programNameEN: prog.nameEN,
+            majorId: `${prog.id}_m1`,
+            majorNameTH: prog.nameTH,
+            majorNameEN: prog.nameEN,
+            respondentType: roles[idx % 3],
+            isNewTeacher: false,
+            ratings,
+            overallSatisfactionChoice: 'satisfied',
+            overallSatisfactionLevel: idx % 2 === 0 ? 5 : 4,
+            strengths: idx === 0 ? 'การบริหารหลักสูตรและการประสานงานกับภาคอุตสาหกรรมมีความเข้มแข็ง' : '',
+            improvements: idx === 1 ? 'ควรเพิ่มอุปกรณ์สนับสนุนการเรียนการสอนในห้องปฏิบัติการ' : '',
+            comments: ''
+          };
+        });
+        return [...sampleResponses, ...extra];
+      }
+    }
+    return sampleResponses;
+  }, [isShowingSample, responses, sampleResponses, selectedFaculty, questions, academicYear]);
+
+  // Build faculty dropdown options combining seed faculties and any extra faculty found in active dataset
   const facultyOptions = useMemo(() => {
     const map = new Map<string, { id: string; nameTH: string; nameEN: string; count: number }>();
     initialFaculties.forEach(f => {
       map.set(f.id, { id: f.id, nameTH: f.nameTH, nameEN: f.nameEN, count: 0 });
     });
-    responses.forEach(r => {
+    activeDataset.forEach(r => {
       const existing = map.get(r.facultyId);
       if (existing) {
         existing.count++;
@@ -81,16 +216,16 @@ export default function InstitutionalReport({
       }
     });
     return Array.from(map.values());
-  }, [responses]);
+  }, [activeDataset]);
 
   // Filtered dataset for the report
   const filteredResponses = useMemo(() => {
-    return responses.filter(r => {
+    return activeDataset.filter(r => {
       if (selectedFaculty !== 'all' && r.facultyId !== selectedFaculty) return false;
       if (selectedLevel !== 'all' && r.educationLevel !== selectedLevel) return false;
       return true;
     });
-  }, [responses, selectedFaculty, selectedLevel]);
+  }, [activeDataset, selectedFaculty, selectedLevel]);
 
   const scopeTitle = useMemo(() => {
     if (selectedFaculty === 'all') {
@@ -514,6 +649,30 @@ export default function InstitutionalReport({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Live vs Sample Preview Mode Switcher */}
+            <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setPreviewMode('live')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  !isShowingSample ? 'bg-white text-[#003399] shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Database size={13} />
+                <span>{isTH ? `ข้อมูลจริง (${responses.length})` : `Live Data (${responses.length})`}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewMode('sample')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  isShowingSample ? 'bg-amber-500 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Eye size={13} />
+                <span>{isTH ? 'ตัวอย่างรายงาน' : 'Sample Preview'}</span>
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={handleCopySummary}
@@ -546,6 +705,29 @@ export default function InstitutionalReport({
           </div>
         </div>
 
+        {/* Sample Preview Notice Banner */}
+        {isShowingSample && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-amber-900 font-semibold">
+              <Eye size={16} className="text-amber-600 shrink-0" />
+              <span>
+                {isTH
+                  ? 'กำลังแสดง "ตัวอย่างรายงานวิจัยสถาบัน (Sample Preview)" ด้วยข้อมูลจำลองเพื่อให้ตรวจสอบรูปแบบรายงานก่อนใช้งานจริง'
+                  : 'Showing "Sample Preview Mode" with illustrative data so you can inspect the institutional report layout.'}
+              </span>
+            </div>
+            {responses.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setPreviewMode('live')}
+                className="self-start sm:self-center px-3 py-1 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg font-bold shrink-0 cursor-pointer"
+              >
+                {isTH ? 'สลับกลับไปใช้ข้อมูลจริง' : 'Switch to Live Data'}
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Scope Filters */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-slate-100">
           <div className="space-y-1">
@@ -560,8 +742,8 @@ export default function InstitutionalReport({
             >
               <option value="all">
                 {isTH
-                  ? `ภาพรวมทุกคณะวิชา (ทั้งหมด ${responses.length} ฉบับ)`
-                  : `All Faculties / University-Wide (${responses.length} responses)`}
+                  ? `ภาพรวมทุกคณะวิชา (ทั้งหมด ${activeDataset.length} ฉบับ)`
+                  : `All Faculties / University-Wide (${activeDataset.length} responses)`}
               </option>
               {facultyOptions.map(f => (
                 <option key={f.id} value={f.id}>
@@ -649,16 +831,26 @@ export default function InstitutionalReport({
 
         {/* EMPTY DATA GUARD */}
         {analytics.n === 0 ? (
-          <div className="py-16 text-center space-y-3 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+          <div className="py-16 text-center space-y-4 bg-slate-50 rounded-2xl border border-dashed border-slate-200 px-4">
             <AlertTriangle size={32} className="text-amber-500 mx-auto" />
-            <h4 className="text-base font-bold text-slate-700">
-              {isTH ? 'ยังไม่มีข้อมูลแบบสำรวจในขอบเขตที่เลือก' : 'No Survey Responses Found for Selected Scope'}
-            </h4>
-            <p className="text-xs text-slate-500 max-w-md mx-auto">
-              {isTH
-                ? 'กรุณาเปลี่ยนตัวกรองคณะวิชาหรือระดับการศึกษาด้านบน หรือรอให้คณาจารย์ในคณะดังกล่าวส่งแบบสอบถามเข้ามาในระบบ'
-                : 'Please adjust the Faculty or Degree Level filter above, or wait for faculty members in this unit to submit responses.'}
-            </p>
+            <div className="space-y-1">
+              <h4 className="text-base font-bold text-slate-700">
+                {isTH ? 'ยังไม่มีข้อมูลแบบสำรวจจริงในขอบเขตที่เลือก' : 'No Live Survey Responses Found for Selected Scope'}
+              </h4>
+              <p className="text-xs text-slate-500 max-w-md mx-auto">
+                {isTH
+                  ? 'กรุณาเปลี่ยนตัวกรองคณะวิชาหรือระดับการศึกษาด้านบน หรือกดปุ่มด้านล่างเพื่อดูตัวอย่างรูปแบบรายงานวิจัยสถาบัน'
+                  : 'Please adjust the Faculty or Degree Level filter above, or click below to preview a sample institutional research report.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPreviewMode('sample')}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#003399] hover:bg-blue-800 text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer"
+            >
+              <Eye size={14} />
+              <span>{isTH ? 'แสดงตัวอย่างรายงานวิจัยสถาบัน' : 'View Sample Institutional Report'}</span>
+            </button>
           </div>
         ) : (
           <>

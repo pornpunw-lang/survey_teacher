@@ -727,13 +727,22 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
                 </div>
               </div>
 
-              <button
-                onClick={() => setActiveTab('report')}
-                className="self-start sm:self-center px-4 py-2 bg-white hover:bg-slate-100 text-[#003399] border border-blue-200 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1.5"
-              >
-                <Eye size={14} />
-                <span>{currentLanguage === 'TH' ? 'ดูรายละเอียดรายข้อคำถาม' : 'View Detailed Questions Table'}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+                <button
+                  onClick={() => setActiveTab('institutional')}
+                  className="px-4 py-2 bg-[#003399] hover:bg-blue-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
+                >
+                  <BookOpen size={14} />
+                  <span>{currentLanguage === 'TH' ? 'ดูตัวอย่างรายงานวิจัยสถาบัน' : 'Open Institutional Report'}</span>
+                </button>
+                <button
+                  onClick={() => setActiveTab('report')}
+                  className="px-4 py-2 bg-white hover:bg-slate-100 text-[#003399] border border-blue-200 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1.5"
+                >
+                  <Eye size={14} />
+                  <span>{currentLanguage === 'TH' ? 'ดูรายละเอียดรายข้อคำถาม' : 'View Detailed Questions Table'}</span>
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

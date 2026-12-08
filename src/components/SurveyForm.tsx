@@ -916,7 +916,7 @@ export default function SurveyForm({ currentLanguage, user, onOpenWelcomeModal }
                     <div className="space-y-1">
                       <h5 className="font-bold text-slate-900 text-[15px] sm:text-base md:text-lg leading-relaxed">
                         {isTH
-                          ? '6. อาจารย์มีความพึงพอใจต่อการบริหารจัดการหลักสูตรและกระบวนการเรียนการสอนของมหาวิทยาลัยกรุงเทพอยู่ในระดับใด (ให้เลือกตอบอย่างใดอย่างหนึ่ง)'
+                          ? '6. อาจารย์มีความพึงพอใจต่อการบริหารจัดการหลักสูตรและกระบวนการเรียนการสอนในภาพรวมของมหาวิทยาลัยกรุงเทพอยู่ในระดับใด (ให้เลือกตอบอย่างใดอย่างหนึ่ง)'
                           : '6. What is your overall level of satisfaction with Bangkok University\'s curriculum management and teaching-learning process? (Please select only one option)'}
                         <span className="text-red-500 ml-1">*</span>
                       </h5>
