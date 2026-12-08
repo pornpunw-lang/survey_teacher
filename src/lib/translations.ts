@@ -81,6 +81,14 @@ export const uiTranslations: Record<string, Translation> = {
     TH: '--- เลือกสาขาวิชา / Select Major ---',
     EN: '--- Select Major ---'
   },
+  programMajor: {
+    TH: 'หลักสูตรและสาขาวิชา / Program & Major',
+    EN: 'Program & Major'
+  },
+  selectProgramMajor: {
+    TH: '--- เลือกหลักสูตร / สาขาวิชา (Select Program / Major) ---',
+    EN: '--- Select Program / Major ---'
+  },
   respondentType: {
     TH: 'ประเภทผู้ตอบแบบสอบถาม / Respondent Type',
     EN: 'Type of Respondent'

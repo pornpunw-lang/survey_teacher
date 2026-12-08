@@ -195,9 +195,16 @@ export default function SurveyForm({ currentLanguage, user, onOpenWelcomeModal }
     setSelectedMajor('');
   };
 
-  const handleProgramChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    setSelectedProgram(e.target.value);
-    setSelectedMajor('');
+  const handleProgramMajorChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const val = e.target.value;
+    if (!val) {
+      setSelectedProgram('');
+      setSelectedMajor('');
+      return;
+    }
+    const [progId, majId] = val.split(':::');
+    setSelectedProgram(progId || '');
+    setSelectedMajor(majId || '');
   };
 
   // Available faculties that have programs
@@ -206,31 +213,38 @@ export default function SurveyForm({ currentLanguage, user, onOpenWelcomeModal }
     return faculties.filter(f => validFacultyIds.has(f.id));
   }, [faculties, programs]);
 
-  // Filtered Programs list
-  const filteredPrograms = useMemo(() => {
+  // Combined Program + Major options for the selected faculty
+  const combinedProgramMajors = useMemo(() => {
     if (!selectedFaculty) return [];
-    return programs.filter(p => p.facultyId === selectedFaculty);
-  }, [selectedFaculty, programs]);
+    const facPrograms = programs.filter(p => p.facultyId === selectedFaculty);
+    const items: Array<{ value: string; program: Program; major: Major }> = [];
 
-  // Filtered Majors list
-  const filteredMajors = useMemo(() => {
-    if (!selectedProgram) return [];
-    return majors.filter(m => m.programId === selectedProgram);
-  }, [selectedProgram, majors]);
+    facPrograms.forEach((prog) => {
+      const progMajors = majors.filter(m => m.programId === prog.id);
+      if (progMajors.length > 0) {
+        progMajors.forEach((maj) => {
+          items.push({
+            value: `${prog.id}:::${maj.id}`,
+            program: prog,
+            major: maj
+          });
+        });
+      }
+    });
 
-  // Auto-select program if there's only 1 option available
+    return items;
+  }, [selectedFaculty, programs, majors]);
+
+  // Auto-select combined Program + Major if there's only 1 option available
   useEffect(() => {
-    if (filteredPrograms.length === 1 && selectedProgram !== filteredPrograms[0].id) {
-      setSelectedProgram(filteredPrograms[0].id);
+    if (combinedProgramMajors.length === 1) {
+      const only = combinedProgramMajors[0];
+      if (selectedProgram !== only.program.id || selectedMajor !== only.major.id) {
+        setSelectedProgram(only.program.id);
+        setSelectedMajor(only.major.id);
+      }
     }
-  }, [filteredPrograms, selectedProgram]);
-
-  // Auto-select major if there's only 1 option available
-  useEffect(() => {
-    if (filteredMajors.length === 1 && selectedMajor !== filteredMajors[0].id) {
-      setSelectedMajor(filteredMajors[0].id);
-    }
-  }, [filteredMajors, selectedMajor]);
+  }, [combinedProgramMajors, selectedProgram, selectedMajor]);
 
   // All active survey questions
   const activeQuestions = questions;
@@ -262,6 +276,8 @@ export default function SurveyForm({ currentLanguage, user, onOpenWelcomeModal }
       selectProgram: uiTranslations.selectProgram[currentLanguage],
       majorLabel: uiTranslations.major[currentLanguage],
       selectMajor: uiTranslations.selectMajor[currentLanguage],
+      programMajorLabel: uiTranslations.programMajor[currentLanguage],
+      selectProgramMajor: uiTranslations.selectProgramMajor[currentLanguage],
       typeLabel: uiTranslations.respondentType[currentLanguage],
       isNewTeacher: uiTranslations.isNewTeacher[currentLanguage],
       yes: uiTranslations.yes[currentLanguage],
@@ -294,13 +310,8 @@ export default function SurveyForm({ currentLanguage, user, onOpenWelcomeModal }
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return false;
     }
-    if (!selectedProgram) {
-      setValidationError(currentLanguage === 'TH' ? 'กรุณาเลือกหลักสูตรที่เกี่ยวข้อง' : 'Please select your Program');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return false;
-    }
-    if (!selectedMajor) {
-      setValidationError(currentLanguage === 'TH' ? 'กรุณาเลือกสาขาวิชา' : 'Please select your Major');
+    if (!selectedProgram || !selectedMajor) {
+      setValidationError(currentLanguage === 'TH' ? 'กรุณาเลือกหลักสูตรและสาขาวิชาที่เกี่ยวข้อง' : 'Please select your Program & Major');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return false;
     }
@@ -722,45 +733,25 @@ export default function SurveyForm({ currentLanguage, user, onOpenWelcomeModal }
                 </select>
               </div>
 
-              {/* Program Dropdown (Cascaded) */}
-              <div className="space-y-2">
+              {/* Combined Program & Major Dropdown (Cascaded from Faculty) */}
+              <div className="space-y-2 md:col-span-2">
                 <label className="text-sm sm:text-base font-bold text-slate-800 flex items-center gap-1.5">
-                  <span>{trans.programLabel}</span>
+                  <span>{trans.programMajorLabel}</span>
                   <span className="text-red-500">*</span>
                 </label>
                 <select
-                  id="profile-program-select"
-                  value={selectedProgram}
-                  onChange={handleProgramChange}
+                  id="profile-program-major-select"
+                  value={selectedProgram && selectedMajor ? `${selectedProgram}:::${selectedMajor}` : ''}
+                  onChange={handleProgramMajorChange}
                   disabled={!selectedFaculty}
                   className="w-full text-base font-medium bg-white text-slate-800 p-3 sm:p-3.5 border border-slate-200/90 rounded-xl focus:ring-2 focus:ring-[#003399] outline-none shadow-2xs disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed cursor-pointer"
                 >
-                  <option value="">{trans.selectProgram}</option>
-                  {filteredPrograms.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {currentLanguage === 'TH' ? `${p.nameTH} / ${p.nameEN}` : p.nameEN}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Major Dropdown (Cascaded) */}
-              <div className="space-y-2">
-                <label className="text-sm sm:text-base font-bold text-slate-800 flex items-center gap-1.5">
-                  <span>{trans.majorLabel}</span>
-                  <span className="text-red-500">*</span>
-                </label>
-                <select
-                  id="profile-major-select"
-                  value={selectedMajor}
-                  onChange={(e) => setSelectedMajor(e.target.value)}
-                  disabled={!selectedProgram}
-                  className="w-full text-base font-medium bg-white text-slate-800 p-3 sm:p-3.5 border border-slate-200/90 rounded-xl focus:ring-2 focus:ring-[#003399] outline-none shadow-2xs disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  <option value="">{trans.selectMajor}</option>
-                  {filteredMajors.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {currentLanguage === 'TH' ? `${m.nameTH} / ${m.nameEN}` : m.nameEN}
+                  <option value="">{trans.selectProgramMajor}</option>
+                  {combinedProgramMajors.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {currentLanguage === 'TH'
+                        ? `${item.program.nameTH} - ${item.major.nameTH} / ${item.program.nameEN} - ${item.major.nameEN}`
+                        : `${item.program.nameEN} - ${item.major.nameEN}`}
                     </option>
                   ))}
                 </select>

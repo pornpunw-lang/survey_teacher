@@ -165,8 +165,15 @@ export async function getPrograms(): Promise<Program[]> {
   try {
     const snap = await getDocs(collection(db, 'programs'));
     if (!snap.empty) {
-      cachedPrograms = snap.docs.map(doc => doc.data() as Program);
-      return cachedPrograms;
+      const dbProgs = snap.docs.map(doc => doc.data() as Program);
+      const isStale = dbProgs.length !== initialPrograms.length || initialPrograms.some(p => {
+        const dbP = dbProgs.find(x => x.id === p.id);
+        return !dbP || dbP.nameTH !== p.nameTH || dbP.nameEN !== p.nameEN || dbP.facultyId !== p.facultyId || dbP.educationLevel !== p.educationLevel;
+      });
+      if (!isStale) {
+        cachedPrograms = dbProgs;
+        return cachedPrograms;
+      }
     }
   } catch (err) {
     console.warn('Failed to fetch programs from database, falling back to local seed data:', err);
@@ -181,8 +188,15 @@ export async function getMajors(): Promise<Major[]> {
   try {
     const snap = await getDocs(collection(db, 'majors'));
     if (!snap.empty) {
-      cachedMajors = snap.docs.map(doc => doc.data() as Major);
-      return cachedMajors;
+      const dbMajs = snap.docs.map(doc => doc.data() as Major);
+      const isStale = dbMajs.length !== initialMajors.length || initialMajors.some(m => {
+        const dbM = dbMajs.find(x => x.id === m.id);
+        return !dbM || dbM.nameTH !== m.nameTH || dbM.nameEN !== m.nameEN || dbM.programId !== m.programId;
+      });
+      if (!isStale) {
+        cachedMajors = dbMajs;
+        return cachedMajors;
+      }
     }
   } catch (err) {
     console.warn('Failed to fetch majors from database, falling back to local seed data:', err);

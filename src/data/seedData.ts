@@ -61,6 +61,7 @@ export const initialPrograms: Program[] = [
 
   // Economics & Investment
   { id: 'b_econ_econ', facultyId: 'econ', educationLevel: 'Bachelor', nameTH: 'หลักสูตรเศรษฐศาสตรบัณฑิต', nameEN: 'Bachelor of Economics' },
+  { id: 'b_econ_bba', facultyId: 'econ', educationLevel: 'Bachelor', nameTH: 'หลักสูตรบริหารธุรกิจบัณฑิต', nameEN: 'Bachelor of Business Administration' },
 
   // Architecture
   { id: 'b_arch_barch', facultyId: 'arch', educationLevel: 'Bachelor', nameTH: 'หลักสูตรสถาปัตยกรรมศาสตรบัณฑิต', nameEN: 'Bachelor of Architecture' },
@@ -162,12 +163,10 @@ export const initialMajors: Major[] = [
   { id: 'm_bus_mgt', programId: 'b_bus_bba', nameTH: 'สาขาวิชาการจัดการ', nameEN: 'Management' },
   { id: 'm_bus_ibm', programId: 'b_bus_bba', nameTH: 'สาขาวิชาการจัดการธุรกิจระหว่างประเทศ', nameEN: 'International Business Management' },
   { id: 'm_bus_logistics', programId: 'b_bus_bba', nameTH: 'สาขาวิชาการจัดการโลจิสติกส์และโซ่อุปทาน', nameEN: 'Logistics and Supply Chain Management' },
-  { id: 'm_bus_fip', programId: 'b_bus_bba', nameTH: 'สาขาวิชาการวางแผนการเงินและการลงทุน', nameEN: 'Financial and Investment Planning' },
   { id: 'm_bus_dmkt', programId: 'b_bus_bba', nameTH: 'สาขาวิชาการตลาดดิจิทัล', nameEN: 'Digital Marketing' },
   // คณะบริหารธุรกิจ (Master)
   { id: 'm_bus_mba_th', programId: 'm_bus_mba', nameTH: 'สาขาวิชาบริหารธุรกิจ (หลักสูตรภาษาไทย)', nameEN: 'Business Administration' },
   { id: 'm_bus_mba_en', programId: 'm_bus_mba', nameTH: 'สาขาวิชาบริหารธุรกิจ (หลักสูตรภาษาอังกฤษ)', nameEN: 'Business Administration (English Program)' },
-  { id: 'm_bus_mba_innov', programId: 'm_bus_mba', nameTH: 'สาขาวิชาการจัดการนวัตกรรม (หลักสูตรนานาชาติ)', nameEN: 'Innovation Management (International Program)' },
   { id: 'm_bus_mba_edutech', programId: 'm_bus_mba', nameTH: 'สาขาวิชาการจัดการศึกษาผ่านระบบเทคโนโลยีสารสนเทศ', nameEN: 'Educational Management through Information Technology' },
 
   // --- PAGE 2 ---
@@ -201,6 +200,7 @@ export const initialMajors: Major[] = [
 
   // คณะเศรษฐศาสตร์และการลงทุน (Bachelor)
   { id: 'm_econ_econ', programId: 'b_econ_econ', nameTH: 'สาขาวิชาเศรษฐศาสตร์', nameEN: 'Economics Program' },
+  { id: 'm_econ_fip', programId: 'b_econ_bba', nameTH: 'สาขาวิชาการวางแผนการเงินและการลงทุน', nameEN: 'Financial and Investment Planning' },
 
   // คณะสถาปัตยกรรมศาสตร์ (Bachelor)
   { id: 'm_arch_arch5', programId: 'b_arch_barch', nameTH: 'สาขาวิชาสถาปัตยกรรม (หลักสูตร 5 ปี)', nameEN: 'Architecture Program' },
@@ -218,6 +218,7 @@ export const initialMajors: Major[] = [
   { id: 'm_inter_cad', programId: 'b_inter_ba', nameTH: 'สาขาวิชาศิลปะการประกอบและออกแบบอาหาร (หลักสูตรนานาชาติ)', nameEN: 'Culinary Arts and Design (International Program)' },
   { id: 'm_inter_ccd', programId: 'b_inter_ba', nameTH: 'สาขาวิชาการออกแบบนิเทศศิลป์เชิงสร้างสรรค์ (หลักสูตรนานาชาติ)', nameEN: 'Creative Communication Design (International Program)' },
   // วิทยาลัยนานาชาติ (Master)
+  { id: 'm_inter_mba_innov', programId: 'm_inter_mba', nameTH: 'สาขาวิชาการจัดการนวัตกรรม (หลักสูตรนานาชาติ)', nameEN: 'Innovation Management (International Program)' },
   { id: 'm_inter_kmim_m', programId: 'm_inter_mba', nameTH: 'สาขาวิชาการจัดการความรู้และนวัตกรรม (หลักสูตรนานาชาติ)', nameEN: 'Knowledge Management and Innovation Management (International Program)' },
   // วิทยาลัยนานาชาติ (Doctorate)
   { id: 'm_inter_kmim_d', programId: 'd_inter_phd', nameTH: 'สาขาวิชาการจัดการความรู้และนวัตกรรม (หลักสูตรนานาชาติ)', nameEN: 'Knowledge Management and Innovation Management (International Program)' },
