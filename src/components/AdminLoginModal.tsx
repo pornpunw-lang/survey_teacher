@@ -5,7 +5,6 @@ import { isUserAdmin } from '../lib/dbUtils';
 import { Language } from '../types';
 import { 
   ShieldCheck, 
-  Lock, 
   KeyRound, 
   AlertCircle, 
   X, 
@@ -138,19 +137,6 @@ export default function AdminLoginModal({
         {/* Content */}
         <div className="p-6 space-y-5">
           
-          {/* Access Policy Badge */}
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2.5">
-            <Lock size={16} className="text-amber-700 shrink-0 mt-0.5" />
-            <div className="text-xs text-amber-900 leading-relaxed">
-              <span className="font-bold">
-                {isTH ? 'สิทธิ์การเข้าถึงเฉพาะ:' : 'Restricted Access:'}
-              </span>{' '}
-              <code className="bg-amber-100/80 px-1.5 py-0.5 rounded font-mono font-bold text-amber-950">
-                {AUTHORIZED_ADMIN_EMAIL}
-              </code>
-            </div>
-          </div>
-
           {/* Error notice */}
           {error && (
             <div className="flex items-start gap-2 bg-rose-50 border border-rose-200 text-rose-700 text-xs p-3 rounded-xl">
