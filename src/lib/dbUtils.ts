@@ -21,6 +21,53 @@ import {
 } from '../data/seedData';
 import { Faculty, Program, Major, Question, SurveyResponse, AppSettings } from '../types';
 
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo: auth.currentUser?.providerData?.map(provider => ({
+        providerId: provider.providerId,
+        email: provider.email,
+      })) || []
+    },
+    operationType,
+    path
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
 // Seeding function to initialize Firestore with master data
 export async function seedDatabaseIfNeeded(): Promise<void> {
   // Prevent unauthenticated seeding attempts
@@ -233,7 +280,7 @@ export async function getAppSettings(): Promise<AppSettings> {
   if (cachedSettings) return cachedSettings;
   const defaultSettings: AppSettings = {
     id: 'config',
-    academicYear: '',
+    academicYear: '2568',
     isOpen: true,
     googleAppsScriptUrl: '',
     admins: DEFAULT_ADMINS
@@ -243,7 +290,13 @@ export async function getAppSettings(): Promise<AppSettings> {
     const docRef = doc(db, 'settings', 'config');
     const snap = await getDoc(docRef);
     if (snap.exists()) {
-      cachedSettings = snap.data() as AppSettings;
+      const data = snap.data() as Partial<AppSettings>;
+      cachedSettings = {
+        ...defaultSettings,
+        ...data,
+        isOpen: data.isOpen !== false,
+        admins: data.admins && data.admins.length > 0 ? data.admins : DEFAULT_ADMINS
+      };
       return cachedSettings;
     }
   } catch (err) {
@@ -256,10 +309,20 @@ export async function getAppSettings(): Promise<AppSettings> {
 // Save app settings
 export async function saveAppSettings(settings: Partial<AppSettings>): Promise<void> {
   const docRef = doc(db, 'settings', 'config');
-  await setDoc(docRef, settings, { merge: true });
-  if (cachedSettings) {
-    cachedSettings = { ...cachedSettings, ...settings };
-  }
+  const current = cachedSettings || {
+    id: 'config',
+    academicYear: '2568',
+    isOpen: true,
+    googleAppsScriptUrl: '',
+    admins: DEFAULT_ADMINS
+  };
+  const merged: AppSettings = {
+    ...current,
+    ...settings,
+    id: 'config'
+  };
+  await setDoc(docRef, merged, { merge: true });
+  cachedSettings = merged;
 }
 
 // Check if email is admin
@@ -276,30 +339,41 @@ export async function isUserAdmin(email: string): Promise<boolean> {
   }
 }
 
-// Submit survey response
+// Submit survey response with timeout safeguard so UI never hangs indefinitely
 export async function submitResponse(response: Omit<SurveyResponse, 'timestamp'>): Promise<string> {
   const responsesCol = collection(db, 'responses');
-  const docRef = await addDoc(responsesCol, {
-    ...response,
-    timestamp: Timestamp.now()
-  });
-  
-  // Try sending email notification via Apps Script if configured
+  let docRef;
   try {
-    const settings = await getAppSettings();
-    if (settings.googleAppsScriptUrl) {
-      triggerAppsScriptEmail(settings.googleAppsScriptUrl, {
-        action: 'SUBMIT_SURVEY',
-        email: response.userEmail,
-        academicYear: response.academicYear,
-        facultyName: response.facultyNameTH,
-        programName: response.programNameTH,
-        respondentType: response.respondentType
-      });
-    }
-  } catch (e) {
-    console.error('Apps Script integration error:', e);
+    const writePromise = addDoc(responsesCol, {
+      ...response,
+      timestamp: Timestamp.now()
+    });
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Request timed out while saving survey response.')), 20000)
+    );
+    docRef = await Promise.race([writePromise, timeoutPromise]);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, 'responses');
   }
+
+  // Send email notification via Apps Script in background without blocking submission
+  void (async () => {
+    try {
+      const settings = await getAppSettings();
+      if (settings.googleAppsScriptUrl) {
+        await triggerAppsScriptEmail(settings.googleAppsScriptUrl, {
+          action: 'SUBMIT_SURVEY',
+          email: response.userEmail,
+          academicYear: response.academicYear,
+          facultyName: response.facultyNameTH,
+          programName: response.programNameTH,
+          respondentType: response.respondentType
+        });
+      }
+    } catch (e) {
+      console.error('Apps Script integration error:', e);
+    }
+  })();
 
   return docRef.id;
 }
@@ -367,18 +441,25 @@ export function calculateStats(scores: number[]) {
 // Real-time listener for Survey responses
 export function listenToResponses(callback: (responses: SurveyResponse[]) => void) {
   const q = collection(db, 'responses');
-  return onSnapshot(q, (snapshot) => {
-    const responses: SurveyResponse[] = [];
-    snapshot.forEach((doc) => {
-      const data = doc.data();
-      responses.push({
-        id: doc.id,
-        ...data,
-        timestamp: data.timestamp ? (data.timestamp as Timestamp).toDate() : new Date()
-      } as SurveyResponse);
-    });
-    callback(responses);
-  });
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const responses: SurveyResponse[] = [];
+      snapshot.forEach((doc) => {
+        const data = doc.data();
+        responses.push({
+          id: doc.id,
+          ...data,
+          timestamp: data.timestamp ? (data.timestamp as Timestamp).toDate() : new Date()
+        } as SurveyResponse);
+      });
+      callback(responses);
+    },
+    (error) => {
+      console.warn('Responses listener error:', error);
+      callback([]);
+    }
+  );
 }
 
 // Manually force-reseed/sync Faculties, Programs, Majors and Questions

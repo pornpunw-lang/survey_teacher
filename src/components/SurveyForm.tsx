@@ -106,7 +106,7 @@ export default function SurveyForm({ currentLanguage, user, onOpenWelcomeModal }
   const [programs, setPrograms] = useState<Program[]>(initialPrograms);
   const [majors, setMajors] = useState<Major[]>(initialMajors);
   const [questions, setQuestions] = useState<Question[]>(initialQuestions);
-  const [academicYear, setAcademicYear] = useState('');
+  const [academicYear, setAcademicYear] = useState('2568');
   const [isSurveyOpen, setIsSurveyOpen] = useState(true);
 
   // Respondent Profile state
@@ -378,9 +378,15 @@ export default function SurveyForm({ currentLanguage, user, onOpenWelcomeModal }
     // Prepare complete data payload
     setSubmitting(true);
     try {
-      const fac = faculties.find(f => f.id === selectedFaculty)!;
-      const prog = programs.find(p => p.id === selectedProgram)!;
-      const maj = majors.find(m => m.id === selectedMajor)!;
+      const fac = faculties.find(f => f.id === selectedFaculty);
+      const prog = programs.find(p => p.id === selectedProgram);
+      const maj = majors.find(m => m.id === selectedMajor);
+
+      if (!fac || !prog || !maj) {
+        setValidationError(currentLanguage === 'TH' ? 'กรุณาเลือกคณะ หลักสูตร และสาขาวิชาให้ครบถ้วน' : 'Please select your Faculty, Program, and Major.');
+        setCurrentStep(0);
+        return;
+      }
 
       const submissionRatings = { ...ratings };
 
@@ -391,7 +397,7 @@ export default function SurveyForm({ currentLanguage, user, onOpenWelcomeModal }
       const payload: Omit<SurveyResponse, 'timestamp'> = {
         userId: respondentId,
         userEmail: respondentEmail,
-        academicYear,
+        academicYear: academicYear || '2568',
         educationLevel: derivedEducationLevel,
         facultyId: selectedFaculty,
         facultyNameTH: fac.nameTH,
@@ -405,8 +411,8 @@ export default function SurveyForm({ currentLanguage, user, onOpenWelcomeModal }
         respondentType,
         isNewTeacher: false,
         ratings: submissionRatings,
-        overallSatisfactionChoice: overallChoice || undefined,
-        overallSatisfactionLevel: overallLevel ?? undefined,
+        ...(overallChoice ? { overallSatisfactionChoice: overallChoice } : {}),
+        ...(overallLevel !== null ? { overallSatisfactionLevel: overallLevel } : {}),
         strengths,
         improvements,
         comments

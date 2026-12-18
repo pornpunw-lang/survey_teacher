@@ -12,7 +12,7 @@ import {
 import { db } from '../lib/firebase';
 import { collection, doc, addDoc, setDoc, updateDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { SurveyResponse, Question, AppSettings, Language } from '../types';
-import { sections, initialQuestions, initialFaculties } from '../data/seedData';
+import { sections, initialQuestions, initialFaculties, DEFAULT_ADMINS } from '../data/seedData';
 import { 
   BarChart, Bar, 
   LineChart, Line, 
@@ -46,7 +46,13 @@ interface AdminDashboardProps {
 export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDashboardProps) {
   const [responses, setResponses] = useState<SurveyResponse[]>([]);
   const [questions, setQuestions] = useState<Question[]>(initialQuestions);
-  const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [settings, setSettings] = useState<AppSettings>({
+    id: 'config',
+    academicYear: '2568',
+    isOpen: true,
+    googleAppsScriptUrl: '',
+    admins: DEFAULT_ADMINS
+  });
 
   // Tabs navigation
   const [activeTab, setActiveTab] = useState<'overview' | 'institutional' | 'report' | 'export' | 'questions' | 'settings'>('overview');
@@ -312,7 +318,6 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
   // Handle Settings Save
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!settings) return;
     try {
       await saveAppSettings({
         academicYear: settings.academicYear,
@@ -320,9 +325,38 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
         googleAppsScriptUrl: settings.googleAppsScriptUrl
       });
       triggerToast(currentLanguage === 'TH' ? 'บันทึกการตั้งค่าเรียบร้อยแล้ว!' : 'Settings updated successfully!');
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      triggerToast(currentLanguage === 'TH' ? 'เกิดข้อผิดพลาดในการบันทึก' : 'Failed to update settings', 'error');
+      const isPerm = err?.code === 'permission-denied';
+      triggerToast(
+        isPerm
+          ? (currentLanguage === 'TH' ? 'ไม่มีสิทธิ์บันทึก กรุณาเข้าสู่ระบบด้วยบัญชี Google (@bu.ac.th)' : 'Permission denied. Please sign in with BU Google Account.')
+          : (currentLanguage === 'TH' ? 'เกิดข้อผิดพลาดในการบันทึก' : 'Failed to update settings'),
+        'error'
+      );
+    }
+  };
+
+  // Quick toggle Survey Open/Closed directly from Overview Status card
+  const handleToggleSurveyOpen = async () => {
+    const nextOpen = settings.isOpen === false;
+    try {
+      await saveAppSettings({ isOpen: nextOpen });
+      setSettings(prev => ({ ...prev, isOpen: nextOpen }));
+      triggerToast(
+        nextOpen
+          ? (currentLanguage === 'TH' ? 'เปิดรับคำตอบแบบสอบถามเรียบร้อยแล้ว!' : 'Survey is now OPEN!')
+          : (currentLanguage === 'TH' ? 'ปิดรับคำตอบชั่วคราวเรียบร้อยแล้ว' : 'Survey is now CLOSED')
+      );
+    } catch (err: any) {
+      console.error(err);
+      const isPerm = err?.code === 'permission-denied';
+      triggerToast(
+        isPerm
+          ? (currentLanguage === 'TH' ? 'กรุณาเข้าสู่ระบบแอดมินด้วย Google (@bu.ac.th) เพื่อเปลี่ยนสถานะระบบ' : 'Please sign in with BU Google Account to change survey status.')
+          : (currentLanguage === 'TH' ? 'เกิดข้อผิดพลาดในการเปลี่ยนสถานะ' : 'Failed to update status'),
+        'error'
+      );
     }
   };
 
@@ -690,18 +724,31 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
             </div>
 
             {/* CARD 4: SURVEY STATUS */}
-            <div className="bg-white rounded-2xl p-5 border shadow-sm flex items-center justify-between">
-              <div className="space-y-1">
+            <div className="bg-white rounded-2xl p-5 border shadow-sm flex items-center justify-between gap-3">
+              <div className="space-y-1.5">
                 <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{currentLanguage === 'TH' ? 'สถานะแบบสำรวจ' : 'Form Ingress'}</span>
-                <h3 className={`text-lg font-black ${settings?.isOpen ? 'text-emerald-600' : 'text-red-600'}`}>
-                  {settings?.isOpen 
+                <h3 className={`text-lg font-black ${settings.isOpen !== false ? 'text-emerald-600' : 'text-red-600'}`}>
+                  {settings.isOpen !== false
                     ? (currentLanguage === 'TH' ? 'เปิดรับข้อมูลปกติ' : 'OPEN & RECEIVING') 
                     : (currentLanguage === 'TH' ? 'ปิดรับข้อมูลชั่วคราว' : 'CLOSED')
                   }
                 </h3>
-                <span className="text-[10px] text-slate-400 font-semibold inline-block">Survey Status</span>
+                <button
+                  type="button"
+                  onClick={handleToggleSurveyOpen}
+                  className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border transition-all cursor-pointer ${
+                    settings.isOpen !== false
+                      ? 'bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-700 border-slate-200 hover:border-rose-200'
+                      : 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-xs'
+                  }`}
+                >
+                  {settings.isOpen !== false
+                    ? (currentLanguage === 'TH' ? 'ปิดรับชั่วคราว' : 'Close Temporarily')
+                    : (currentLanguage === 'TH' ? 'เปิดรับข้อมูลทันที' : 'Open Survey Now')
+                  }
+                </button>
               </div>
-              <div className={`p-3.5 rounded-2xl ${settings?.isOpen ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'}`}>
+              <div className={`p-3.5 rounded-2xl shrink-0 ${settings.isOpen !== false ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'}`}>
                 <CheckCircle size={24} />
               </div>
             </div>

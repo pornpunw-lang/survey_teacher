@@ -1,24 +1,19 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { initializeFirestore } from 'firebase/firestore';
-
-const firebaseConfig = {
-  apiKey: "AIzaSyCkK1qfetVpgquT3_6CvOpKPz9Wgp3BE2Q",
-  authDomain: "gen-lang-client-0813292395.firebaseapp.com",
-  projectId: "gen-lang-client-0813292395",
-  storageBucket: "gen-lang-client-0813292395.firebasestorage.app",
-  messagingSenderId: "952693863184",
-  appId: "1:952693863184:web:0592e81445036b7523ab95"
-};
+import { initializeFirestore, doc, getDocFromServer } from 'firebase/firestore';
+import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 
-// Initialize Firestore with the specific database ID provided by AI Studio
-export const db = initializeFirestore(app, {
-  databaseId: "ai-studio-1a09c111-7d52-409c-8f76-26f3dd5f78d6",
-  experimentalForceLongPolling: true,
-  useFetchStreams: false
-} as any);
+// Initialize Firestore with the specific database ID as the 3rd argument
+export const db = initializeFirestore(
+  app,
+  {
+    experimentalForceLongPolling: true,
+    ignoreUndefinedProperties: true
+  },
+  firebaseConfig.firestoreDatabaseId
+);
 
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
@@ -27,3 +22,15 @@ export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({
   prompt: 'select_account'
 });
+
+// Validate Firestore connection on startup
+async function testConnection() {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
+}
+testConnection();
