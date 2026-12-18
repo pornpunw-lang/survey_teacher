@@ -439,7 +439,10 @@ export function calculateStats(scores: number[]) {
 }
 
 // Real-time listener for Survey responses
-export function listenToResponses(callback: (responses: SurveyResponse[]) => void) {
+export function listenToResponses(
+  callback: (responses: SurveyResponse[]) => void,
+  onError?: (error: any) => void
+) {
   const q = collection(db, 'responses');
   return onSnapshot(
     q,
@@ -457,6 +460,7 @@ export function listenToResponses(callback: (responses: SurveyResponse[]) => voi
     },
     (error) => {
       console.warn('Responses listener error:', error);
+      if (onError) onError(error);
       callback([]);
     }
   );

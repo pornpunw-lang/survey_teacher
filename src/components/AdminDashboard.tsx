@@ -9,7 +9,8 @@ import {
   triggerAppsScriptEmail,
   forceSeedDatabase
 } from '../lib/dbUtils';
-import { db } from '../lib/firebase';
+import { db, auth, googleProvider } from '../lib/firebase';
+import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { collection, doc, addDoc, setDoc, updateDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { SurveyResponse, Question, AppSettings, Language } from '../types';
 import { sections, initialQuestions, initialFaculties, DEFAULT_ADMINS } from '../data/seedData';
@@ -75,6 +76,22 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearInputCheck, setClearInputCheck] = useState('');
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [isGoogleAuthed, setIsGoogleAuthed] = useState<boolean>(() => !!auth.currentUser);
+  const [responsesPermissionError, setResponsesPermissionError] = useState(false);
+  const [googleAuthLoading, setGoogleAuthLoading] = useState(false);
+  const [googleAuthError, setGoogleAuthError] = useState<string | null>(null);
+
+  // Track Firebase Google Auth state so responses listener activates once authenticated
+  useEffect(() => {
+    const unsubAuth = onAuthStateChanged(auth, (firebaseUser) => {
+      setIsGoogleAuthed(!!firebaseUser);
+      if (firebaseUser) {
+        setResponsesPermissionError(false);
+        setGoogleAuthError(null);
+      }
+    });
+    return () => unsubAuth();
+  }, []);
 
   // Load configuration & subscribe to responses
   useEffect(() => {
@@ -92,12 +109,59 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
     loadConfig();
 
     // Subscribe to responses realtime listener
-    const unsubscribe = listenToResponses((data) => {
-      setResponses(data);
-    });
+    const unsubscribe = listenToResponses(
+      (data) => {
+        setResponses(data);
+        setResponsesPermissionError(false);
+      },
+      (err) => {
+        if (err?.code === 'permission-denied' || String(err).includes('permission-denied')) {
+          setResponsesPermissionError(true);
+        }
+      }
+    );
 
     return () => unsubscribe();
-  }, []);
+  }, [isGoogleAuthed]);
+
+  const handleConnectGoogleAdmin = async () => {
+    setGoogleAuthError(null);
+    setGoogleAuthLoading(true);
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      const email = (result.user.email || '').toLowerCase();
+      if (email !== 'pornpun.w@bu.ac.th') {
+        await signOut(auth);
+        setGoogleAuthError(
+          currentLanguage === 'TH'
+            ? `บัญชี (${email}) ไม่มีสิทธิ์อ่านข้อมูลผู้ตอบ กรุณาใช้อีเมล pornpun.w@bu.ac.th`
+            : `Account (${email}) is not authorized to read responses.`
+        );
+        return;
+      }
+      setResponsesPermissionError(false);
+      triggerToast(currentLanguage === 'TH' ? 'ยืนยันตัวตนด้วย Google สำเร็จ กำลังโหลดข้อมูลจากฐานข้อมูล...' : 'Signed in with Google! Loading live responses...');
+    } catch (err: any) {
+      console.error('Google admin auth error:', err);
+      if (err?.code === 'auth/unauthorized-domain') {
+        setGoogleAuthError(
+          currentLanguage === 'TH'
+            ? `โดเมน ${window.location.hostname} ยังไม่ได้รับอนุญาตให้ล็อกอิน Google ใน Firebase Authentication (กรุณาเพิ่มโดเมนนี้ใน Firebase Console > Authentication > Settings > Authorized domains หรือเปิดดูข้อมูลผ่านลิงก์หลักของ AI Studio)`
+            : `Domain ${window.location.hostname} is not in Firebase Authorized domains.`
+        );
+      } else if (err?.code === 'auth/popup-blocked') {
+        setGoogleAuthError(
+          currentLanguage === 'TH'
+            ? 'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาต Pop-up แล้วลองใหม่อีกครั้ง'
+            : 'Popup blocked. Please allow popups and try again.'
+        );
+      } else {
+        setGoogleAuthError(err?.message || 'Google sign-in failed.');
+      }
+    } finally {
+      setGoogleAuthLoading(false);
+    }
+  };
 
   // Utility toast helper
   const triggerToast = (text: string, type: 'success' | 'error' = 'success') => {
@@ -659,6 +723,53 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
           </div>
         </div>
       </div>
+
+      {/* Warning banner when logged in via Passcode only (no Firebase Auth session to read protected responses) */}
+      {(!isGoogleAuthed || responsesPermissionError) && (
+        <div className="print:hidden bg-amber-50 border border-amber-300 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2 bg-amber-100 text-amber-700 rounded-xl shrink-0 mt-0.5">
+                <AlertTriangle size={20} />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm sm:text-base font-bold text-amber-950">
+                  {currentLanguage === 'TH'
+                    ? 'ยังไม่ได้ยืนยันตัวตนผ่าน Google (@bu.ac.th) จึงยังไม่สามารถแสดงข้อมูลผู้ตอบจากฐานข้อมูลได้'
+                    : 'Google (@bu.ac.th) authentication is required to read saved survey responses'}
+                </h3>
+                <p className="text-xs sm:text-sm text-amber-900/90 leading-relaxed">
+                  {currentLanguage === 'TH'
+                    ? 'ข้อมูลที่ผู้ตอบกดส่งเข้ามาถูกบันทึกลงฐานข้อมูลตามปกติ แต่การเข้าสู่ระบบด้วยรหัสผ่าน (Passcode) อย่างเดียวระบบความปลอดภัยจะไม่อนุญาตให้ดึงข้อมูลคำตอบจริงขึ้นมาแสดง (จึงแสดงเป็น 0 คน)'
+                    : 'Submitted responses are safely stored in the database, but passcode-only sessions cannot read protected response records until authenticated with Google.'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleConnectGoogleAdmin}
+              disabled={googleAuthLoading}
+              className="shrink-0 flex items-center justify-center gap-2.5 bg-white hover:bg-slate-50 text-slate-900 border border-amber-300 font-bold py-2.5 px-4 rounded-xl shadow-xs hover:shadow transition-all cursor-pointer text-xs sm:text-sm"
+            >
+              <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
+                <path d="M21.35,11.1H12v2.7h5.38C16.88,15.22,14.77,16.5,12,16.5c-3.03,0-5.61-2.05-6.53-4.82c-0.24-0.72-0.38-1.5-0.38-2.3 c0-0.8,0.14-1.58,0.38-2.3c0.92-2.77,3.5-4.82,6.53-4.82c1.65,0,3.13,0.6,4.3,1.58l2.03-2.03C16.56,2.12,14.43,1.2,12,1.2 C7.02,1.2,2.83,4.08,0.92,8.22c-0.34,0.74-0.54,1.55-0.54,2.4c0,0.85,0.2,1.66,0.54,2.4c1.91,4.14,6.1,7.02,10.98,7.02 c2.7,0,5.13-0.9,6.99-2.45l2.03,2.03C19.3,17.9,21.35,14.65,21.35,11.1z" fill="#4285F4" />
+              </svg>
+              <span>
+                {googleAuthLoading
+                  ? (currentLanguage === 'TH' ? 'กำลังยืนยันตัวตน...' : 'Signing in...')
+                  : (currentLanguage === 'TH' ? 'ยืนยันตัวตน Google (@bu.ac.th) เพื่อโหลดข้อมูลจริง' : 'Sign In with Google (@bu.ac.th)')}
+              </span>
+            </button>
+          </div>
+
+          {googleAuthError && (
+            <div className="bg-red-50 border border-red-200 text-red-800 rounded-xl p-3 text-xs leading-relaxed">
+              {googleAuthError}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* TAB: INSTITUTIONAL RESEARCH REPORT */}
       {activeTab === 'institutional' && (

@@ -67,7 +67,21 @@ export default function AdminLoginModal({
       onClose();
     } catch (err: any) {
       console.error(err);
-      setError(err.message || (isTH ? 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' : 'Sign in failed. Please try again.'));
+      if (err?.code === 'auth/unauthorized-domain') {
+        setError(
+          isTH
+            ? `โดเมน ${window.location.hostname} ยังไม่ได้รับอนุญาตให้ล็อกอิน Google ใน Firebase Authentication (กรุณาเพิ่มโดเมนนี้ใน Firebase Console > Authentication > Settings > Authorized domains หรือเปิดผ่านลิงก์หลักของ AI Studio)`
+            : `Domain ${window.location.hostname} is not authorized in Firebase Authentication.`
+        );
+      } else if (err?.code === 'auth/popup-blocked') {
+        setError(
+          isTH
+            ? 'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาต Pop-up แล้วลองใหม่อีกครั้ง'
+            : 'Popup was blocked. Please allow popups and try again.'
+        );
+      } else {
+        setError(err.message || (isTH ? 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' : 'Sign in failed. Please try again.'));
+      }
     } finally {
       setLoading(false);
     }
@@ -199,6 +213,11 @@ export default function AdminLoginModal({
               <span>{isTH ? 'ยืนยันเข้าสู่ระบบแอดมิน' : 'Authenticate Admin Access'}</span>
               <ArrowRight size={14} />
             </button>
+            <p className="text-[11px] text-slate-500 leading-relaxed text-center">
+              {isTH
+                ? 'หมายเหตุ: การเข้าดูข้อมูลผู้ตอบจริงจากฐานข้อมูล ต้องยืนยันตัวตนด้วยปุ่ม Google (@bu.ac.th)'
+                : 'Note: Reading live database responses requires Google (@bu.ac.th) sign-in.'}
+            </p>
           </form>
 
         </div>
