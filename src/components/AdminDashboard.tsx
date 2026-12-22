@@ -26,9 +26,10 @@ import {
   Calendar, CheckCircle, Download, Trash2, 
   Plus, Edit2, Check, X, Mail, Settings, 
   BarChart3, FileSpreadsheet, Eye, Sliders, AlertTriangle,
-  Printer, HelpCircle, Sparkles, BookOpen
+  Printer, HelpCircle, Sparkles, BookOpen, TrendingUp
 } from 'lucide-react';
 import InstitutionalReport from './InstitutionalReport';
+import ThreeYearComparisonReport from './ThreeYearComparisonReport';
 
 export function getScoreInterpretation(mean: number, isTH: boolean) {
   if (mean >= 4.51) return { label: isTH ? 'มากที่สุด' : 'Highest', color: 'bg-emerald-100 text-emerald-800 border-emerald-300' };
@@ -56,7 +57,7 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
   });
 
   // Tabs navigation
-  const [activeTab, setActiveTab] = useState<'overview' | 'institutional' | 'report' | 'export' | 'questions' | 'settings'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'institutional' | 'comparison3y' | 'report' | 'export' | 'questions' | 'settings'>('overview');
 
   // Question Form State (CRUD)
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
@@ -673,12 +674,22 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
             <button
               id="tab-institutional"
               onClick={() => setActiveTab('institutional')}
-              className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'institutional' ? 'bg-[#003399] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-200'
               }`}
             >
               <BookOpen size={13} className="inline mr-1" />
               <span>{currentLanguage === 'TH' ? 'รายงานวิจัยสถาบัน' : 'Institutional Report'}</span>
+            </button>
+            <button
+              id="tab-comparison-3y"
+              onClick={() => setActiveTab('comparison3y')}
+              className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                activeTab === 'comparison3y' ? 'bg-[#003399] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              <TrendingUp size={13} className="inline mr-1" />
+              <span>{currentLanguage === 'TH' ? 'รายงานเปรียบเทียบ 3 ปี (2567 - 2569)' : '3-Year Comparison (2567 - 2569)'}</span>
             </button>
             <button
               id="tab-report"
@@ -782,6 +793,16 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
         />
       )}
 
+      {/* TAB: 3-YEAR COMPARISON REPORT (2567 - 2569) */}
+      {activeTab === 'comparison3y' && (
+        <ThreeYearComparisonReport
+          responses={responses}
+          questions={questions}
+          currentLanguage={currentLanguage}
+          onNotify={triggerToast}
+        />
+      )}
+
       {/* TAB 1: OVERVIEW DASHBOARD */}
       {activeTab === 'overview' && (
         <div className="space-y-8">
@@ -793,8 +814,16 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
             <div className="bg-white rounded-2xl p-5 border shadow-sm flex items-center justify-between">
               <div className="space-y-1">
                 <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{currentLanguage === 'TH' ? 'ผู้ตอบแบบสอบถาม' : 'Total Respondents'}</span>
-                <h3 className="text-3xl font-black text-[#003399] tabular-nums">{totalResponsesCount}</h3>
-                <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-semibold inline-block">Realtime Data</span>
+                <h3 className="text-3xl font-black text-[#003399] tabular-nums">
+                  {(!isGoogleAuthed || responsesPermissionError) ? '--' : totalResponsesCount}
+                </h3>
+                {(!isGoogleAuthed || responsesPermissionError) ? (
+                  <span className="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-semibold inline-block">
+                    {currentLanguage === 'TH' ? 'ต้องยืนยันตัวตน Google (@bu.ac.th)' : 'Google Sign-In Required'}
+                  </span>
+                ) : (
+                  <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-semibold inline-block">Realtime Data</span>
+                )}
               </div>
               <div className="p-3.5 bg-blue-50 text-[#003399] rounded-2xl">
                 <Users size={24} />
@@ -806,9 +835,11 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
               <div className="space-y-1">
                 <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{currentLanguage === 'TH' ? 'คะแนนเฉลี่ยรวม' : 'Avg QA Score'}</span>
                 <h3 className="text-3xl font-black text-amber-500 tabular-nums">
-                  {sectionAnalysis.length > 0 
-                    ? Number((sectionAnalysis.reduce((s, x) => s + x.mean, 0) / sectionAnalysis.length).toFixed(2)) 
-                    : '0.00'
+                  {(!isGoogleAuthed || responsesPermissionError)
+                    ? '--'
+                    : (sectionAnalysis.length > 0 
+                        ? Number((sectionAnalysis.reduce((s, x) => s + x.mean, 0) / sectionAnalysis.length).toFixed(2)) 
+                        : '0.00')
                   }
                 </h3>
                 <span className="text-[10px] text-slate-400 font-semibold inline-block">Scale 1.00 - 5.00</span>
@@ -888,14 +919,21 @@ export default function AdminDashboard({ currentLanguage, adminEmail }: AdminDas
               <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
                 <button
                   onClick={() => setActiveTab('institutional')}
-                  className="px-4 py-2 bg-[#003399] hover:bg-blue-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
+                  className="px-4 py-2 bg-[#003399] hover:bg-blue-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <BookOpen size={14} />
                   <span>{currentLanguage === 'TH' ? 'ดูตัวอย่างรายงานวิจัยสถาบัน' : 'Open Institutional Report'}</span>
                 </button>
                 <button
+                  onClick={() => setActiveTab('comparison3y')}
+                  className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <TrendingUp size={14} />
+                  <span>{currentLanguage === 'TH' ? 'รายงานเปรียบเทียบ 3 ปี (2567 - 2569)' : '3-Year Comparison (2567 - 2569)'}</span>
+                </button>
+                <button
                   onClick={() => setActiveTab('report')}
-                  className="px-4 py-2 bg-white hover:bg-slate-100 text-[#003399] border border-blue-200 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1.5"
+                  className="px-4 py-2 bg-white hover:bg-slate-100 text-[#003399] border border-blue-200 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <Eye size={14} />
                   <span>{currentLanguage === 'TH' ? 'ดูรายละเอียดรายข้อคำถาม' : 'View Detailed Questions Table'}</span>
